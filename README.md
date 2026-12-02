@@ -1,3 +1,5 @@
+<p align="center"><img src="logo.png" width="180" alt="astrbot_plugin_self_image"></p>
+
 # 自我形象判别 astrbot_plugin_self_image
 
 用本地 CLIP 模型判断用户发来的图片是不是机器人自己。纯本地推理，不调用云端视觉 API，不增加聊天 token。缺少模型或依赖时静默不可用，不影响正常聊天。
