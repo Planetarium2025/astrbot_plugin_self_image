@@ -1,0 +1,93 @@
+{
+  "wake_context_mark_temp": {
+    "description": "注入内容标记为临时，不写入会话历史",
+    "type": "bool",
+    "default": true
+  },
+  "insult_target_names": {
+    "description": "机器人的名字或称呼列表，提到这些名字时视为在对它说话",
+    "type": "list",
+    "default": []
+  },
+  "self_image_enabled": {
+    "description": "自我形象判别总开关：用户发图时判断这是不是机器人自己",
+    "type": "bool",
+    "default": true,
+    "hint": "走本地 CLIP 模型，不调用云端视觉 API。需要把预设形象图放进 self_image_refs_dir 并执行 selfimage rebuild 建索引。"
+  },
+  "self_image_mode": {
+    "description": "什么时候判别图片：addressed=只在被叫到时（@、叫名字、回复它、指令前缀），all=所有图片消息",
+    "type": "string",
+    "default": "addressed",
+    "options": [
+      "addressed",
+      "all"
+    ],
+    "hint": "addressed 省算力且不容易乱插话；all 会在没人叫它时也判别，命中后可能主动接话。"
+  },
+  "self_image_refs_dir": {
+    "description": "预设形象图目录，放机器人自己的图，5~30 张最佳；相对路径按资产根目录解析",
+    "type": "string",
+    "default": "self_refs",
+    "hint": "默认位于 self_image_data_root 之下。支持 png/jpg/jpeg/webp/gif/bmp，放好后发 selfimage rebuild 建索引。"
+  },
+  "self_image_model_id": {
+    "description": "本地 CLIP 模型名称，首次使用会自动下载权重",
+    "type": "string",
+    "default": "OFA-Sys/chinese-clip-vit-base-patch16",
+    "hint": "中文图片推荐这个；资源紧张可换更小的模型。无法联网时设 self_image_local_files_only=true，并提前准备好本地权重。"
+  },
+  "self_image_confident_threshold": {
+    "description": "相似度达到该值即判定是机器人自己",
+    "type": "float",
+    "default": 0.88,
+    "hint": "调高更严格、不容易误认；调低更容易认出自己但可能误判相似画风。建议范围 0.85~0.92。"
+  },
+  "self_image_borderline_threshold": {
+    "description": "相似度达到该值即判定有点像，会注入更保守的说法要求模型别断言",
+    "type": "float",
+    "default": 0.7,
+    "hint": "低于该值判定为不是自己，默认不注入。必须小于等于 confident 阈值。"
+  },
+  "self_image_max_per_message": {
+    "description": "一条消息里最多判别几张图，防止多图时算力占用过高",
+    "type": "int",
+    "default": 2,
+    "hint": "0 表示不判别。"
+  },
+  "self_image_inject_not_self": {
+    "description": "图片与机器人无关时，是否注入评价图片的提示，而不是判定这不是我",
+    "type": "bool",
+    "default": true,
+    "hint": "打开后让模型对图片内容本身发表看法，并禁止拿这不是我当回应。设为 false 可省掉这部分 token。"
+  },
+  "self_image_local_files_only": {
+    "description": "只用本地已下载的模型权重，绝不联网下载",
+    "type": "bool",
+    "default": false,
+    "hint": "服务器不能出网时设为 true 并提前准备好权重；本地没有权重时该功能静默不可用，不影响聊天。"
+  },
+  "self_image_debug_log": {
+    "description": "打印图片判别结果日志，便于调整阈值",
+    "type": "bool",
+    "default": true
+  },
+  "self_image_mirror_url": {
+    "description": "权重下载镜像站，直连不通时使用",
+    "type": "string",
+    "default": "https://hf-mirror.com",
+    "hint": "发 selfimage download 即可用该镜像下载权重；海外服务器可留空表示直连。"
+  },
+  "self_image_data_root": {
+    "description": "权重、预设图、索引缓存的存放根目录，默认在插件目录之外，避免更新插件时被覆盖",
+    "type": "string",
+    "default": "",
+    "hint": "留空时自动使用用户主目录下的 .astrbot_core_auth_assets。需要自定义时填绝对路径。"
+  },
+  "self_image_inject_note": {
+    "description": "是否把判别结果注入上下文，默认关闭，只评价图片、不谈像不像我",
+    "type": "bool",
+    "default": false,
+    "hint": "关闭后判别仍照跑并写日志，只是不进模型上下文。需要恢复注入时再打开。"
+  }
+}

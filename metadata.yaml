@@ -1,0 +1,10 @@
+# AstrBot 插件元数据
+name: astrbot_plugin_self_image
+display_name: 自我形象判别
+short_desc: 本地 CLIP 判别图片是不是机器人自己，纯本地推理
+desc: |
+  自我形象判别插件。本地 Chinese-CLIP 判别用户发来的图片是不是机器人自己，不调用云端视觉 API。支持 selfimage 指令查看状态、rebuild 重建索引、download 镜像下载权重。模型或依赖缺失时静默不可用，不影响聊天。core_auth 为软依赖，资产默认存放在插件目录之外。
+author: 秉烛
+version: 1.0.0
+support_platforms:
+  - aiocqhttp
