@@ -63,13 +63,13 @@
 | self_image_inject_note | 判别结果是否注入上下文 |
 | self_image_local_files_only | 仅使用本地权重、不联网 |
 | self_image_mirror_url | 权重下载镜像 |
-| self_image_data_root | 资产存放根目录 |
+| self_image_data_root | 资产存放根目录（plugin_data 下的相对子目录名） |
 | self_image_debug_log | 是否输出判别日志 |
 | insult_target_names | 机器人名字或称呼列表 |
 | wake_context_mark_temp | 注入内容标记为临时 |
 
 ## 注意事项
 
-- 权重、图库和索引默认放在用户主目录下的 .astrbot_core_auth_assets，与插件代码分离，更新插件不会删除。
+- 权重、图库和索引默认放在 data/plugin_data/astrbot_plugin_self_image，插件更新不会删除；旧版用户主目录下的 .astrbot_core_auth_assets 会在首次加载时自动迁移过来。
 - 首次加载模型会占用一定内存并耗时，状态查询不会加载模型，避免卡住机器人。
 - 可选依赖为 torch、transformers、onnxruntime、PIL、numpy，缺失时功能自动停用。

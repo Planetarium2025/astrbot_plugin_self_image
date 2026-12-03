@@ -14,12 +14,13 @@ image_memory.py 随本插件分发；缺少 torch、transformers、onnxruntime �
 from __future__ import annotations
 
 import asyncio
+import importlib.util
 import json
 import os
 import re
+import shutil
 import sys as _sys
 import time
-import types as _types_module
 from typing import Any, Callable, Dict, List, Optional, Set
 
 from astrbot.api import logger
@@ -45,20 +46,20 @@ SELF_IMAGE_MODULE_NAME = "astrbot_plugin_self_image_memory"
 
 
 def _load_self_image_module():
-    """
-    加载 image_memory.py（可选模块）。不走 import 机制，每次读源码 -> exec 成新模块：
-    避免拿到 sys.modules 里的旧模块 / __pycache__ 里的旧 .pyc。
+    """加载 image_memory.py（可选模块），走标准 importlib 机制。
+
+    从插件自身目录按文件路径生成模块并注册进 sys.modules，失败只当该功能不可用。
     """
     path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "image_memory.py")
     if not os.path.isfile(path):
         return None
     try:
-        with open(path, "r", encoding="utf-8") as fp:
-            source = fp.read()
-        module = _types_module.ModuleType(SELF_IMAGE_MODULE_NAME)
-        module.__file__ = path
+        spec = importlib.util.spec_from_file_location(SELF_IMAGE_MODULE_NAME, path)
+        if spec is None or spec.loader is None:
+            return None
+        module = importlib.util.module_from_spec(spec)
         _sys.modules[SELF_IMAGE_MODULE_NAME] = module
-        exec(compile(source, path, "exec"), module.__dict__)  # noqa: S102
+        spec.loader.exec_module(module)
         return module
     except Exception as exc:  # noqa: BLE001
         _sys.modules.pop(SELF_IMAGE_MODULE_NAME, None)
@@ -84,12 +85,6 @@ if self_image_module is not None:
             f"自我形象判别已停用（请重新上传插件文件并重载插件）"
         )
         self_image_module = None
-
-# 国内网络默认连不上 huggingface.co，导入时设好 HF_ENDPOINT；用户自己设过则不覆盖。
-import os as _os
-
-if not _os.environ.get("HF_ENDPOINT"):
-    _os.environ["HF_ENDPOINT"] = "https://hf-mirror.com"
 
 # 与权限核心共用的事件标记键
 _CMD_MARKED_EXTRA_KEY = "core_auth_cmd_handled"
@@ -504,7 +499,7 @@ class SelfImagePlugin(Star):
             "self_image_enabled": True,
             "self_image_mode": "addressed",   # addressed=只在被叫到时判 / all=所有图片都判
             "self_image_refs_dir": "self_refs",
-            "self_image_data_root": "",   # 留空=用 ~/.astrbot_core_auth_assets（插件更新不会删）
+            "self_image_data_root": "",   # 留空= data/plugin_data/<plugin>/；可填相对子目录名
             "self_image_model_id": DEFAULT_SELF_IMAGE_MODEL,
             "self_image_confident_threshold": DEFAULT_SELF_IMAGE_CONFIDENT,
             "self_image_borderline_threshold": DEFAULT_SELF_IMAGE_BORDERLINE,
@@ -573,16 +568,54 @@ class SelfImagePlugin(Star):
             "这个文件（_PUT_IMAGES_HERE.txt）可以留着，不影响判别。\n"
         )
 
-    def _self_storage_root(self) -> str:
-        """资产存放根目录（权重、图库、索引），默认在用户主目录下，与插件代码解耦，
+    def _migrate_legacy_assets(self, target: str) -> None:
+        """把旧版放在用户主目录的资产目录一次性迁移到 plugin_data 下。"""
+        if getattr(self, "_legacy_assets_migrated", False):
+            return
+        self._legacy_assets_migrated = True
+        legacy = os.path.join(os.path.expanduser("~"), ".astrbot_core_auth_assets")
+        if not os.path.isdir(legacy):
+            return
+        if os.path.isdir(target) and os.listdir(target):
+            return
+        try:
+            parent = os.path.dirname(target)
+            if parent:
+                os.makedirs(parent, exist_ok=True)
+            if os.path.isdir(target):
+                os.rmdir(target)
+            shutil.move(legacy, target)
+            logger.info(f"[{PLUGIN_NAME}] 旧资产目录已迁移：{legacy} -> {target}")
+        except Exception as exc:  # noqa: BLE001
+            logger.warning(
+                f"[{PLUGIN_NAME}] 旧资产目录迁移失败，继续使用新目录：{exc}"
+            )
 
-        避免更新或重装插件时覆盖删除。配置 self_image_data_root 可指定绝对路径。
+    def _self_storage_root(self) -> str:
+        """资产存放根目录（权重、图库、索引）。
+
+        默认落在 data/plugin_data/astrbot_plugin_self_image/，与插件代码解耦，
+        更新或重装插件不会丢失。self_image_data_root 只接受该目录下的相对子目录名，
+        填绝对路径或带 .. 的值会被忽略，避免持久化数据散落到任意位置。
         """
+        default_root = self._resolve_store_dir()
         raw = str(self._self_image_conf("self_image_data_root") or "").strip()
+        target = default_root
         if raw:
-            return os.path.expanduser(raw)
-        home = os.path.expanduser("~")
-        return os.path.join(home, ".astrbot_core_auth_assets")
+            rel = raw.replace("\\", "/").strip("/")
+            if os.path.isabs(raw) or ".." in rel.split("/"):
+                logger.warning(
+                    f"[{PLUGIN_NAME}] self_image_data_root 只接受相对子目录名，"
+                    f"已忽略 {raw!r}，改用默认目录 {default_root}"
+                )
+            else:
+                target = os.path.join(default_root, rel)
+        self._migrate_legacy_assets(default_root)
+        try:
+            os.makedirs(target, exist_ok=True)
+        except Exception:  # noqa: BLE001
+            pass
+        return target
 
     def _self_refs_dir(self) -> str:
         """
